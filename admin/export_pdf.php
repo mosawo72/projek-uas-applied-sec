@@ -6,8 +6,10 @@ require_once __DIR__ . '/../includes/fpdf/fpdf.php';
 
 require_staff();
 
-$startDate = $_GET['start_date'] ?? '';
-$endDate = $_GET['end_date'] ?? '';
+$rawStart = $_GET['start_date'] ?? '';
+$rawEnd = $_GET['end_date'] ?? '';
+$startDate = valid_date($rawStart) ? $rawStart : '';
+$endDate = valid_date($rawEnd) ? $rawEnd : '';
 
 $sql = "SELECT o.*, u.name as customer_name, u.email as customer_email 
         FROM orders o 

@@ -46,12 +46,15 @@ $cartCount = isset($_SESSION['cart']) ? array_sum($_SESSION['cart']) : 0;
                         <?php if (!empty($user['avatar'])): ?>
                             <img src="/uploads/<?= e($user['avatar']) ?>" class="avatar-mini" alt="Avatar">
                         <?php else: ?>
-                            <span class="avatar-placeholder"><?= strtoupper(substr($user['name'], 0, 1)) ?></span>
+                            <span class="avatar-placeholder"><?= strtoupper(mb_substr($user['name'], 0, 1, 'UTF-8')) ?></span>
                         <?php endif; ?>
                         <span class="user-name"><?= e($user['name']) ?></span>
                         <span class="role-tag role-<?= e($user['role']) ?>"><?= ucfirst(e($user['role'])) ?></span>
                     </a>
-                    <a href="/logout.php" class="btn btn-sm btn-outline">Keluar</a>
+                    <form method="POST" action="/logout.php" class="inline-form">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-sm btn-outline">Keluar</button>
+                    </form>
                 </div>
             <?php else: ?>
                 <a href="/login.php" class="btn btn-sm btn-outline">Masuk</a>

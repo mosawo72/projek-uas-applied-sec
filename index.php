@@ -64,7 +64,7 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="product-card-actions">
                         <a href="/product_detail.php?id=<?= (int)$item['id'] ?>" class="btn btn-sm btn-outline">Detail</a>
                         <?php if ((int)$item['stock'] > 0): ?>
-                            <form method="POST" action="/cart.php" style="display:inline;">
+                            <form method="POST" action="/cart.php" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="add">
                                 <input type="hidden" name="product_id" value="<?= (int)$item['id'] ?>">

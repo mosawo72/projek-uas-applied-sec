@@ -24,7 +24,11 @@ $products = $stmt->fetchAll();
 $cartItems = [];
 $totalAmount = 0;
 foreach ($products as $p) {
-    $qty = (int)$_SESSION['cart'][$p['id']];
+    $qty = (int)($_SESSION['cart'][$p['id']] ?? 0);
+    if ($qty <= 0) {
+        $error = "Jumlah pesanan {$p['name']} tidak valid.";
+        break;
+    }
     if ($qty > (int)$p['stock']) {
         $error = "Stok {$p['name']} tidak mencukupi (tersedia: {$p['stock']}).";
         break;

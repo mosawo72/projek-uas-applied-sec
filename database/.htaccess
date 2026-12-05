@@ -1,0 +1,3 @@
+# Blokir akses HTTP langsung ke file database SQLite & skema SQL (OWASP A01 & A02)
+Order allow,deny
+Deny from all

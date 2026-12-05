@@ -1,0 +1,3 @@
+# Blokir akses HTTP langsung ke modul internal & library (OWASP A01 & A03)
+Order allow,deny
+Deny from all

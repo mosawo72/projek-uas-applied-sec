@@ -23,19 +23,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
         $role = $_POST['role'] ?? 'customer';
-        $active = isset($_POST['active']) ? (int)$_POST['active'] : 1;
+        $active = (isset($_POST['active']) && (int)$_POST['active'] === 0) ? 0 : 1;
 
-        if (!in_array($role, ['administrator', 'pegawai', 'customer'])) {
+        if ($id <= 0 || empty($name) || mb_strlen($name) > 100) {
+            $error = 'ID pengguna atau nama lengkap tidak valid.';
+        } elseif (!in_array($role, ['administrator', 'pegawai', 'customer'], true)) {
             $error = 'Peran pengguna tidak valid.';
-        } elseif ($id === (int)$_SESSION['user']['id'] && $role !== 'administrator') {
-            $error = 'Anda tidak dapat menurunkan peran akun Anda sendiri.';
+        } elseif ($id === (int)$_SESSION['user']['id'] && ($role !== 'administrator' || $active !== 1)) {
+            $error = 'Anda tidak dapat menurunkan peran atau menonaktifkan akun Anda sendiri.';
         } else {
-            $stmt = $pdo->prepare("UPDATE users SET name = ?, role = ?, active = ? WHERE id = ?");
-            $stmt->execute([$name, $role, $active, $id]);
-            log_audit($pdo, $_SESSION['user']['id'], 'USER_ROLE_UPDATE', "Ubah user #$id role menjadi $role");
-            $_SESSION['flash_success'] = 'Data pengguna berhasil diperbarui.';
-            header('Location: /admin/users.php');
-            exit;
+            try {
+                $stmt = $pdo->prepare("UPDATE users SET name = ?, role = ?, active = ? WHERE id = ?");
+                $stmt->execute([$name, $role, $active, $id]);
+                if ($stmt->rowCount() === 0) {
+                    $error = 'Pengguna tidak ditemukan.';
+                } else {
+                    log_audit($pdo, $_SESSION['user']['id'], 'USER_ROLE_UPDATE', "Ubah user #$id role menjadi $role, active=$active");
+                    $_SESSION['flash_success'] = 'Data pengguna berhasil diperbarui.';
+                    header('Location: /admin/users.php');
+                    exit;
+                }
+            } catch (PDOException $e) {
+                error_log('[TortaShop Users DB Error] ' . $e->getMessage());
+                $error = 'Terjadi kesalahan saat memperbarui data pengguna.';
+            }
         }
     }
 }
@@ -56,6 +67,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/purchases.php">Pembelian (PO)</a></li>
             <li><a href="/admin/report.php">Laporan Penjualan</a></li>
             <li><a href="/admin/users.php" class="active">Master Pengguna</a></li>
+            <li><a href="/admin/audit_logs.php">Audit Log</a></li>
         </ul>
     </aside>
 

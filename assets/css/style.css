@@ -172,3 +172,5 @@ a:hover { text-decoration: underline; }
 .mb-4 { margin-bottom: 1.5rem; }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
+.inline-form { display: inline; }
+.qty-input-sm { width: 70px; }

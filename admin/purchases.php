@@ -22,22 +22,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $qty = (int)($_POST['qty'] ?? 0);
             $cost = (int)($_POST['cost'] ?? 0);
 
-            if (empty($supplier) || $productId <= 0 || $qty <= 0 || $cost <= 0) {
-                $error = 'Nama pemasok, produk, jumlah, dan harga beli per unit wajib diisi.';
+            if (empty($supplier) || mb_strlen($supplier) > 100 || $productId <= 0 || $qty <= 0 || $cost <= 0) {
+                $error = 'Nama pemasok, produk, jumlah (>0), dan harga beli per unit (>0) wajib diisi.';
             } else {
-                $stmtP = $pdo->prepare("SELECT name FROM products WHERE id = ?");
-                $stmtP->execute([$productId]);
-                $prodName = $stmtP->fetchColumn();
+                try {
+                    $stmtP = $pdo->prepare("SELECT name FROM products WHERE id = ? AND active = 1");
+                    $stmtP->execute([$productId]);
+                    $prodName = $stmtP->fetchColumn();
 
-                $total = $qty * $cost;
-                $stmt = $pdo->prepare("INSERT INTO purchases (supplier, product_id, product_name, qty, cost, total, status) VALUES (?, ?, ?, ?, ?, ?, 'Dipesan')");
-                $stmt->execute([$supplier, $productId, $prodName, $qty, $cost, $total]);
-                $poId = (int)$pdo->lastInsertId();
+                    if (!$prodName) {
+                        $error = 'Barang yang dipilih tidak ditemukan atau tidak aktif.';
+                    } else {
+                        $total = $qty * $cost;
+                        $stmt = $pdo->prepare("INSERT INTO purchases (supplier, product_id, product_name, qty, cost, total, status) VALUES (?, ?, ?, ?, ?, ?, 'Dipesan')");
+                        $stmt->execute([$supplier, $productId, $prodName, $qty, $cost, $total]);
+                        $poId = (int)$pdo->lastInsertId();
 
-                log_audit($pdo, $_SESSION['user']['id'], 'PO_CREATED', "PO #$poId ke $supplier untuk $prodName ($qty unit)");
-                $_SESSION['flash_success'] = "Purchase Order #$poId berhasil dibuat.";
-                header('Location: /admin/purchases.php');
-                exit;
+                        log_audit($pdo, $_SESSION['user']['id'], 'PO_CREATED', "PO #$poId ke $supplier untuk $prodName ($qty unit)");
+                        $_SESSION['flash_success'] = "Purchase Order #$poId berhasil dibuat.";
+                        header('Location: /admin/purchases.php');
+                        exit;
+                    }
+                } catch (PDOException $e) {
+                    error_log('[TortaShop Purchase DB Error] ' . $e->getMessage());
+                    $error = 'Terjadi kesalahan saat membuat Purchase Order.';
+                }
             }
         }
 
@@ -96,6 +105,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/report.php">Laporan Penjualan</a></li>
             <?php if (is_admin()): ?>
                 <li><a href="/admin/users.php">Master Pengguna</a></li>
+                <li><a href="/admin/audit_logs.php">Audit Log</a></li>
             <?php endif; ?>
         </ul>
     </aside>
@@ -181,7 +191,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td>
                                         <?php if ($po['status'] === 'Dipesan'): ?>
-                                            <form method="POST" action="/admin/purchases.php" onsubmit="return confirm('Konfirmasi bahwa barang dari supplier sudah sampai dan masuk gudang?');">
+                                            <form method="POST" action="/admin/purchases.php" data-confirm="Konfirmasi bahwa barang dari supplier sudah sampai dan masuk gudang?">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="receive_po">
                                                 <input type="hidden" name="po_id" value="<?= $po['id'] ?>">

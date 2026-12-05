@@ -25,31 +25,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = $_POST['action'] ?? '';
         $name = trim($_POST['name'] ?? '');
         $id = (int)($_POST['id'] ?? 0);
-        $active = isset($_POST['active']) ? (int)$_POST['active'] : 1;
+        $active = (isset($_POST['active']) && (int)$_POST['active'] === 0) ? 0 : 1;
 
         if ($action === 'create' || $action === 'update') {
-            if (empty($name)) {
-                $error = 'Nama kategori wajib diisi.';
+            if (empty($name) || mb_strlen($name) > 60) {
+                $error = 'Nama kategori wajib diisi (maksimal 60 karakter).';
             } else {
-                // Cek nama kembar
-                $check = $pdo->prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND id != ?");
-                $check->execute([$name, $id]);
-                if ($check->fetch()) {
-                    $error = 'Nama kategori sudah digunakan.';
-                } else {
-                    if ($action === 'create') {
-                        $stmt = $pdo->prepare("INSERT INTO categories (name, active) VALUES (?, ?)");
-                        $stmt->execute([$name, $active]);
-                        log_audit($pdo, $_SESSION['user']['id'], 'CATEGORY_CREATE', "Tambah kategori: $name");
-                        $_SESSION['flash_success'] = 'Kategori baru berhasil ditambahkan.';
+                try {
+                    // Cek nama kembar
+                    $check = $pdo->prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND id != ?");
+                    $check->execute([$name, $id]);
+                    if ($check->fetch()) {
+                        $error = 'Nama kategori sudah digunakan.';
                     } else {
-                        $stmt = $pdo->prepare("UPDATE categories SET name = ?, active = ? WHERE id = ?");
-                        $stmt->execute([$name, $active, $id]);
-                        log_audit($pdo, $_SESSION['user']['id'], 'CATEGORY_UPDATE', "Ubah kategori ID: $id");
-                        $_SESSION['flash_success'] = 'Kategori berhasil diperbarui.';
+                        if ($action === 'create') {
+                            $stmt = $pdo->prepare("INSERT INTO categories (name, active) VALUES (?, ?)");
+                            $stmt->execute([$name, $active]);
+                            log_audit($pdo, $_SESSION['user']['id'], 'CATEGORY_CREATE', "Tambah kategori: $name");
+                            $_SESSION['flash_success'] = 'Kategori baru berhasil ditambahkan.';
+                        } else {
+                            $stmt = $pdo->prepare("UPDATE categories SET name = ?, active = ? WHERE id = ?");
+                            $stmt->execute([$name, $active, $id]);
+                            log_audit($pdo, $_SESSION['user']['id'], 'CATEGORY_UPDATE', "Ubah kategori ID: $id");
+                            $_SESSION['flash_success'] = 'Kategori berhasil diperbarui.';
+                        }
+                        header('Location: /admin/categories.php');
+                        exit;
                     }
-                    header('Location: /admin/categories.php');
-                    exit;
+                } catch (PDOException $e) {
+                    error_log('[TortaShop Categories DB Error] ' . $e->getMessage());
+                    $error = 'Terjadi kesalahan saat menyimpan kategori.';
                 }
             }
         }
@@ -73,6 +78,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/report.php">Laporan Penjualan</a></li>
             <?php if (is_admin()): ?>
                 <li><a href="/admin/users.php">Master Pengguna</a></li>
+                <li><a href="/admin/audit_logs.php">Audit Log</a></li>
             <?php endif; ?>
         </ul>
     </aside>

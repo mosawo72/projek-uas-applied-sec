@@ -1,5 +1,5 @@
 <?php
-// cart.php - Manajemen Keranjang Belanja Pelanggan
+// cart.php - Manajemen Keranjang Belanja Pelanggan (OWASP A06 & A10:2025)
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/security.php';
@@ -19,34 +19,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $productId = (int)($_POST['product_id'] ?? 0);
     $qty = (int)($_POST['qty'] ?? 1);
 
-    if ($action === 'add' && $productId > 0) {
-        $stmt = $pdo->prepare("SELECT id, stock FROM products WHERE id = ? AND active = 1");
-        $stmt->execute([$productId]);
-        $prod = $stmt->fetch();
-
-        if ($prod) {
-            $currentQty = $_SESSION['cart'][$productId] ?? 0;
-            $newQty = $currentQty + $qty;
-            if ($newQty > (int)$prod['stock']) {
-                $newQty = (int)$prod['stock'];
-                $_SESSION['flash_error'] = 'Jumlah disesuaikan dengan sisa stok maksimal.';
+    try {
+        if ($action === 'add' && $productId > 0) {
+            // A06:2025 - Tolak kuantitas nol atau negatif
+            if ($qty <= 0) {
+                $_SESSION['flash_error'] = 'Jumlah pesanan minimal adalah 1.';
+                header('Location: /cart.php');
+                exit;
             }
-            $_SESSION['cart'][$productId] = $newQty;
-            $_SESSION['flash_success'] = 'Kue ditambahkan ke keranjang.';
-        }
-    } elseif ($action === 'update' && $productId > 0) {
-        if ($qty <= 0) {
+
+            $stmt = $pdo->prepare("SELECT p.id, p.stock FROM products p JOIN categories c ON p.category_id = c.id WHERE p.id = ? AND p.active = 1 AND c.active = 1");
+            $stmt->execute([$productId]);
+            $prod = $stmt->fetch();
+
+            if (!$prod || (int)$prod['stock'] <= 0) {
+                $_SESSION['flash_error'] = 'Produk tidak tersedia atau stok habis.';
+            } else {
+                $currentQty = max(0, (int)($_SESSION['cart'][$productId] ?? 0));
+                $newQty = $currentQty + $qty;
+                if ($newQty > (int)$prod['stock']) {
+                    $newQty = (int)$prod['stock'];
+                    $_SESSION['flash_error'] = 'Jumlah disesuaikan dengan sisa stok maksimal.';
+                } else {
+                    $_SESSION['flash_success'] = 'Kue ditambahkan ke keranjang.';
+                }
+                $_SESSION['cart'][$productId] = $newQty;
+            }
+        } elseif ($action === 'update' && $productId > 0) {
+            if ($qty <= 0) {
+                unset($_SESSION['cart'][$productId]);
+                $_SESSION['flash_success'] = 'Kue dihapus dari keranjang.';
+            } else {
+                $stmt = $pdo->prepare("SELECT stock FROM products WHERE id = ? AND active = 1");
+                $stmt->execute([$productId]);
+                $prod = $stmt->fetch();
+                if (!$prod || (int)$prod['stock'] <= 0) {
+                    unset($_SESSION['cart'][$productId]);
+                    $_SESSION['flash_error'] = 'Produk tidak lagi tersedia.';
+                } else {
+                    if ($qty > (int)$prod['stock']) {
+                        $qty = (int)$prod['stock'];
+                        $_SESSION['flash_error'] = 'Jumlah disesuaikan dengan sisa stok maksimal.';
+                    } else {
+                        $_SESSION['flash_success'] = 'Keranjang diperbarui.';
+                    }
+                    $_SESSION['cart'][$productId] = $qty;
+                }
+            }
+        } elseif ($action === 'remove' && $productId > 0) {
             unset($_SESSION['cart'][$productId]);
-        } else {
-            $_SESSION['cart'][$productId] = $qty;
+            $_SESSION['flash_success'] = 'Kue dihapus dari keranjang.';
+        } elseif ($action === 'clear') {
+            $_SESSION['cart'] = [];
+            $_SESSION['flash_success'] = 'Keranjang dikosongkan.';
         }
-        $_SESSION['flash_success'] = 'Keranjang diperbarui.';
-    } elseif ($action === 'remove' && $productId > 0) {
-        unset($_SESSION['cart'][$productId]);
-        $_SESSION['flash_success'] = 'Kue dihapus dari keranjang.';
-    } elseif ($action === 'clear') {
-        $_SESSION['cart'] = [];
-        $_SESSION['flash_success'] = 'Keranjang dikosongkan.';
+    } catch (PDOException $e) {
+        error_log('[TortaShop Cart Error] ' . $e->getMessage());
+        $_SESSION['flash_error'] = 'Gagal memperbarui keranjang belanja.';
     }
 
     header('Location: /cart.php');
@@ -58,21 +87,24 @@ $cartItems = [];
 $totalAmount = 0;
 
 if (!empty($_SESSION['cart'])) {
-    $ids = array_keys($_SESSION['cart']);
-    $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $pdo->prepare("SELECT * FROM products WHERE id IN ($placeholders)");
-    $stmt->execute($ids);
-    $products = $stmt->fetchAll();
+    $ids = array_map('intval', array_keys($_SESSION['cart']));
+    $ids = array_filter($ids, fn($id) => $id > 0);
+    if (!empty($ids)) {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare("SELECT * FROM products WHERE id IN ($placeholders) AND active = 1");
+        $stmt->execute(array_values($ids));
+        $products = $stmt->fetchAll();
 
-    foreach ($products as $p) {
-        $qty = $_SESSION['cart'][$p['id']];
-        $subtotal = $qty * (int)$p['price'];
-        $totalAmount += $subtotal;
-        $cartItems[] = [
-            'product' => $p,
-            'qty' => $qty,
-            'subtotal' => $subtotal
-        ];
+        foreach ($products as $p) {
+            $qty = max(1, (int)($_SESSION['cart'][$p['id']] ?? 1));
+            $subtotal = $qty * (int)$p['price'];
+            $totalAmount += $subtotal;
+            $cartItems[] = [
+                'product' => $p,
+                'qty' => $qty,
+                'subtotal' => $subtotal
+            ];
+        }
     }
 }
 
@@ -112,17 +144,17 @@ require_once __DIR__ . '/includes/header.php';
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="update">
                                     <input type="hidden" name="product_id" value="<?= (int)$item['product']['id'] ?>">
-                                    <input type="number" name="qty" value="<?= (int)$item['qty'] ?>" min="1" max="<?= (int)$item['product']['stock'] ?>" style="width:70px;">
+                                    <input type="number" name="qty" value="<?= (int)$item['qty'] ?>" min="1" max="<?= (int)$item['product']['stock'] ?>" class="qty-input-sm">
                                     <button type="submit" class="btn btn-sm btn-outline">Ubah</button>
                                 </form>
                             </td>
                             <td><strong><?= rp($item['subtotal']) ?></strong></td>
                             <td>
-                                <form method="POST" action="/cart.php" style="display:inline;">
+                                <form method="POST" action="/cart.php" class="inline-form" data-confirm="Hapus item ini?">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="remove">
                                     <input type="hidden" name="product_id" value="<?= (int)$item['product']['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Hapus item ini?')">Hapus</button>
+                                    <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
                                 </form>
                             </td>
                         </tr>

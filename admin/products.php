@@ -28,19 +28,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $price = (int)($_POST['price'] ?? 0);
         $stock = (int)($_POST['stock'] ?? 0);
         $description = trim($_POST['description'] ?? '');
-        $active = isset($_POST['active']) ? (int)$_POST['active'] : 1;
+        $active = (isset($_POST['active']) && (int)$_POST['active'] === 0) ? 0 : 1;
 
-        if (empty($name) || $categoryId <= 0 || $price <= 0) {
-            $error = 'Nama, kategori, dan harga jual valid wajib diisi.';
+        if (empty($name) || mb_strlen($name) > 100 || $categoryId <= 0 || $price <= 0 || $stock < 0) {
+            $error = 'Nama, kategori, stok (>=0), dan harga jual valid wajib diisi.';
         } else {
             try {
-                $imageFileName = $editProduct['image'] ?? null;
+                // Pastikan kategori valid
+                $catStmt = $pdo->prepare("SELECT id FROM categories WHERE id = ?");
+                $catStmt->execute([$categoryId]);
+                if (!$catStmt->fetch()) {
+                    throw new InvalidArgumentException('Kategori yang dipilih tidak ditemukan.');
+                }
 
-                // Handle Upload Foto Produk jika ada berkas yang dikirim (A08)
-                if (isset($_FILES['image_file']) && $_FILES['image_file']['error'] === UPLOAD_ERR_OK) {
+                $imageFileName = null;
+                $oldImage = null;
+                if ($action === 'update') {
+                    if ($id <= 0) {
+                        throw new InvalidArgumentException('ID barang tidak valid.');
+                    }
+                    $imgStmt = $pdo->prepare("SELECT image FROM products WHERE id = ?");
+                    $imgStmt->execute([$id]);
+                    $existing = $imgStmt->fetch();
+                    if (!$existing) {
+                        throw new InvalidArgumentException('Data barang tidak ditemukan.');
+                    }
+                    $oldImage = $existing['image'];
+                    $imageFileName = $oldImage;
+                }
+
+                // Handle Upload Foto Produk jika ada berkas baru yang dikirim (A08:2025)
+                if (isset($_FILES['image_file']) && $_FILES['image_file']['error'] !== UPLOAD_ERR_NO_FILE) {
                     $newImg = validate_and_upload_image($_FILES['image_file'], UPLOAD_DIR);
                     if ($newImg) {
                         $imageFileName = $newImg;
+                        if ($oldImage && file_exists(UPLOAD_DIR . '/' . $oldImage)) {
+                            @unlink(UPLOAD_DIR . '/' . $oldImage);
+                        }
                     }
                 }
 
@@ -54,11 +78,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->execute([$name, $categoryId, $price, $stock, $description, $imageFileName, $active, $id]);
                     log_audit($pdo, $_SESSION['user']['id'], 'PRODUCT_UPDATE', "Ubah kue ID: $id");
                     $_SESSION['flash_success'] = 'Barang kue berhasil diperbarui.';
+                } else {
+                    throw new InvalidArgumentException('Aksi formulir tidak dikenali.');
                 }
 
                 header('Location: /admin/products.php');
                 exit;
 
+            } catch (PDOException $e) {
+                error_log('[TortaShop Products DB Error] ' . $e->getMessage());
+                $error = 'Terjadi kesalahan saat menyimpan data barang.';
             } catch (Exception $e) {
                 $error = $e->getMessage();
             }
@@ -86,6 +115,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/report.php">Laporan Penjualan</a></li>
             <?php if (is_admin()): ?>
                 <li><a href="/admin/users.php">Master Pengguna</a></li>
+                <li><a href="/admin/audit_logs.php">Audit Log</a></li>
             <?php endif; ?>
         </ul>
     </aside>
@@ -93,7 +123,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="admin-main">
         <div class="section-header">
             <h2>Manajemen Master Barang (Kue)</h2>
-            <button onclick="document.getElementById('form-card').scrollIntoView({behavior:'smooth'})" class="btn btn-primary">+ Tambah Barang</button>
+            <button type="button" data-scroll="#form-card" class="btn btn-primary">+ Tambah Barang</button>
         </div>
 
         <?php if ($error): ?>

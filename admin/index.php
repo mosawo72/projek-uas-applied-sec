@@ -33,6 +33,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/report.php">Laporan Penjualan</a></li>
             <?php if (is_admin()): ?>
                 <li><a href="/admin/users.php">Master Pengguna</a></li>
+                <li><a href="/admin/audit_logs.php">Audit Log</a></li>
             <?php endif; ?>
         </ul>
     </aside>
@@ -97,11 +98,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td>
                                         <?php if ($ro['status'] === 'Menunggu Pembayaran'): ?>
-                                            <form method="POST" action="/admin/report.php" style="display:inline;">
+                                            <form method="POST" action="/admin/report.php" class="inline-form" data-confirm="Konfirmasi bahwa uang pembayaran sudah diterima kasir?">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="confirm_payment">
                                                 <input type="hidden" name="order_id" value="<?= $ro['id'] ?>">
-                                                <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Konfirmasi bahwa uang pembayaran sudah diterima kasir?')">Konfirmasi Lunas</button>
+                                                <button type="submit" class="btn btn-sm btn-success">Konfirmasi Lunas</button>
                                             </form>
                                         <?php else: ?>
                                             <span class="muted">—</span>

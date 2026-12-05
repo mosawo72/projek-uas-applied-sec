@@ -1,5 +1,5 @@
 <?php
-// includes/db.php - Manajemen Koneksi Database dengan PDO (OWASP A03: SQL Injection Defense)
+// includes/db.php - Manajemen Koneksi Database dengan PDO (OWASP A05 & A10:2025)
 
 declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
@@ -22,7 +22,7 @@ try {
         $sql = file_get_contents(BASE_DIR . '/database/schema.sql');
         $pdo->exec($sql);
 
-        // Seed Akun Pengguna Default (Password Hashing via BCRYPT - OWASP A02)
+        // Seed Akun Pengguna Default (Password Hashing via BCRYPT - OWASP A04:2025)
         $users = [
             ['Administrator', 'admin@torta.id', 'Admin12345678!', 'administrator'],
             ['Pegawai Toko', 'pegawai@torta.id', 'Pegawai12345678!', 'pegawai'],
@@ -40,5 +40,8 @@ try {
         }
     }
 } catch (PDOException $e) {
-    die("Database Connection Error: " . htmlspecialchars($e->getMessage()));
+    // A10:2025 - Catat detail error secara internal, jangan tampilkan detail DB ke pengguna
+    error_log('[TortaShop DB Error] ' . $e->getMessage());
+    http_response_code(500);
+    die('Sistem sedang mengalami gangguan koneksi basis data. Silakan coba beberapa saat lagi.');
 }

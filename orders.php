@@ -118,7 +118,7 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                         <div class="order-actions">
                             <?php if ($ord['status'] === 'Menunggu Pembayaran'): ?>
-                                <form method="POST" action="/orders.php" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini?');">
+                                <form method="POST" action="/orders.php" data-confirm="Apakah Anda yakin ingin membatalkan pesanan ini?">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="cancel">
                                     <input type="hidden" name="order_id" value="<?= (int)$ord['id'] ?>">

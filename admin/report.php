@@ -12,20 +12,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $_SESSION['flash_error'] = 'Token CSRF tidak valid.';
     } else {
         $orderId = (int)($_POST['order_id'] ?? 0);
-        $stmt = $pdo->prepare("UPDATE orders SET status = 'Lunas', paid_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Menunggu Pembayaran'");
-        $stmt->execute([$orderId]);
+        try {
+            $stmt = $pdo->prepare("UPDATE orders SET status = 'Lunas', paid_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Menunggu Pembayaran'");
+            $stmt->execute([$orderId]);
 
-        if ($stmt->rowCount() > 0) {
-            log_audit($pdo, $_SESSION['user']['id'], 'PAYMENT_CONFIRMED', "Konfirmasi lunas order #$orderId");
-            $_SESSION['flash_success'] = "Pembayaran untuk pesanan #$orderId berhasil dikonfirmasi lunas.";
+            if ($stmt->rowCount() > 0) {
+                log_audit($pdo, $_SESSION['user']['id'], 'PAYMENT_CONFIRMED', "Konfirmasi lunas order #$orderId");
+                $_SESSION['flash_success'] = "Pembayaran untuk pesanan #$orderId berhasil dikonfirmasi lunas.";
+            } else {
+                $_SESSION['flash_error'] = 'Pesanan tidak ditemukan atau sudah diproses.';
+            }
+        } catch (PDOException $e) {
+            error_log('[TortaShop Report DB Error] ' . $e->getMessage());
+            $_SESSION['flash_error'] = 'Gagal mengonfirmasi pembayaran.';
         }
     }
     header('Location: /admin/report.php');
     exit;
 }
 
-$startDate = $_GET['start_date'] ?? '';
-$endDate = $_GET['end_date'] ?? '';
+$rawStart = $_GET['start_date'] ?? '';
+$rawEnd = $_GET['end_date'] ?? '';
+$startDate = valid_date($rawStart) ? $rawStart : '';
+$endDate = valid_date($rawEnd) ? $rawEnd : '';
 
 $sql = "SELECT o.*, u.name as customer_name, u.email as customer_email 
         FROM orders o 
@@ -64,6 +73,7 @@ require_once __DIR__ . '/../includes/header.php';
             <li><a href="/admin/report.php" class="active">Laporan Penjualan</a></li>
             <?php if (is_admin()): ?>
                 <li><a href="/admin/users.php">Master Pengguna</a></li>
+                <li><a href="/admin/audit_logs.php">Audit Log</a></li>
             <?php endif; ?>
         </ul>
     </aside>
@@ -73,7 +83,7 @@ require_once __DIR__ . '/../includes/header.php';
             <h2>Laporan Penjualan Toko</h2>
             <div class="form-actions">
                 <a href="/admin/export_pdf.php?start_date=<?= urlencode($startDate) ?>&end_date=<?= urlencode($endDate) ?>" class="btn btn-primary">Unduh File PDF</a>
-                <button onclick="window.print()" class="btn btn-outline">Cetak / Print</button>
+                <button type="button" data-print class="btn btn-outline">Cetak / Print</button>
             </div>
         </div>
 
