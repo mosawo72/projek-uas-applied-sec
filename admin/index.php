@@ -12,11 +12,11 @@ $totalOrders = (int)$pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
 $pendingOrders = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'Menunggu Pembayaran'")->fetchColumn();
 $totalRevenue = (int)$pdo->query("SELECT SUM(total_amount) FROM orders WHERE status = 'Lunas'")->fetchColumn();
 
-// 5 Pesanan Terbaru yang Butuh Konfirmasi Pembayaran
+// Seluruh Pesanan untuk Konfirmasi Pembayaran Kasir (Prioritaskan yang Menunggu Pembayaran)
 $recentOrders = $pdo->query("SELECT o.*, u.name as customer_name 
                              FROM orders o 
                              JOIN users u ON o.user_id = u.id 
-                             ORDER BY o.id DESC LIMIT 5")->fetchAll();
+                             ORDER BY CASE WHEN o.status = 'Menunggu Pembayaran' THEN 0 ELSE 1 END, o.id DESC")->fetchAll();
 
 $pageTitle = 'Dashboard Manajemen Toko';
 require_once __DIR__ . '/../includes/header.php';
@@ -64,7 +64,7 @@ require_once __DIR__ . '/../includes/header.php';
 
         <div class="admin-card mt-4">
             <div class="section-header">
-                <h3>Pesanan Terbaru & Kasir</h3>
+                <h3>Daftar Pesanan & Konfirmasi Kasir</h3>
                 <a href="/admin/report.php" class="btn btn-sm btn-outline">Lihat Laporan Lengkap</a>
             </div>
 
